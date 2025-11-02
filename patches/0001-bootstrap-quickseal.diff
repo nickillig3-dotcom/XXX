@@ -1,0 +1,481 @@
+diff --git a/.gitignore b/.gitignore
+new file mode 100644
+--- /dev/null
++++ b/.gitignore
+@@ -0,0 +1,18 @@
++# Build/IDE
++bin/
++obj/
++.vs/
++*.user
++*.suo
++
++# Node
++**/node_modules/
++
++# Local data
++quickseal-data.json
++*.db
++*.sqlite
++*.sqlite-journal
++
++# OS
++.DS_Store
+diff --git a/README.md b/README.md
+new file mode 100644
+--- /dev/null
++++ b/README.md
+@@ -0,0 +1,86 @@
++# QuickSeal (Micro‑SaaS Bootstrap)
++
++QuickSeal ist ein schlanker Paywall‑Service für digitale Downloads: Produkt anlegen → Checkout → nach Zahlung Lizenzschlüssel & geschützter Download.
++
++## Stack (Patch #0001)
++- .NET 8 (Minimal API)
++- Datei‑Persistenz (JSON) für MVP, keine externen Pakete
++- Statisches Landing (wwwroot)
++
++## Lokal starten
++```bash
++dotnet restore
++dotnet run --project src/QuickSeal
++# http://localhost:5117
++```
++
++## API (MVP)
++- `GET  /healthz` – Liveness
++- `GET  /api/products` – Liste Produkte
++- `POST /api/products` – Produkt anlegen
++  ```json
++  { "name": "My Ebook", "priceCents": 1200, "downloadUrl": "https://example.com/file.pdf" }
++  ```
++- `POST /api/checkout/{productId}` – Dev‑Checkout (Stub) → `{ "checkoutUrl": "dev-checkout://..." }`
++
++## Stripe (kommt in Patch #0002)
++In `appsettings.json` stehen Platzhalter. Mit echten Keys aktivieren wir in #0002 Stripe Checkout + Webhook + Purchase‑Persistenz.
++
++## Ordner
++- `src/QuickSeal` – Web‑App
++- `wwwroot/` – Landing + minimales UI
++- `SOT.yaml` – Single Source of Truth (Produkt/Tech/Roadmap)
++- `PATCHLOG.md` – Chronik aller Patches
++- `patches/` – Patch‑Ordner (dieser Patch: 0001)
++
++## Nächste Schritte (geplant)
++1. Stripe Checkout + Webhook + Lizenzschlüssel-Mail (#0002)
++2. Einfache Admin‑UI (Produkte/Purchases) (#0003)
++3. Lizenzprüfung + signierte, ablaufende Downloadlinks (#0004)
++4. EF Core + SQLite Migration (optional) → später Postgres (#0005)
++5. Deploy (Fly.io/Render/Azure) + CI (#0006)
+diff --git a/SOT.yaml b/SOT.yaml
+new file mode 100644
+--- /dev/null
++++ b/SOT.yaml
+@@ -0,0 +1,76 @@
++business:
++  name: QuickSeal
++  mission: "Digitale Dateien simpel & sicher verkaufen – ohne Shop-Aufwand."
++  target_customers:
++    - Indie Maker, Creator:innen, Freelancer
++  value_props:
++    - "Checkout-Link in 1 Minute"
++    - "Lizenzschlüssel + zeitlich begrenzter Download"
++    - "Niedrige Fixkosten, schnell startklar"
++  pricing:
++    starter: "$9/mon"
++    pro: "$29/mon"
++tech:
++  stack:
++    backend: ".NET 8 Minimal API"
++    persistence_now: "JSON-Datei (MVP), später EF Core"
++    payments: "Stripe Checkout (Patch #0002)"
++    email: "SMTP/SendGrid (Patch #0002/#0003)"
++  env:
++    STRIPE__PublicKey: ""
++    STRIPE__SecretKey: ""
++    STRIPE__WebhookSecret: ""
++  endpoints_mvp:
++    - GET /healthz
++    - GET /api/products
++    - POST /api/products
++    - POST /api/checkout/{productId}
++roadmap:
++  - id: QS-1
++    title: "Bootstrap & Produkt-CRUD & Dev-Checkout"
++    state: "done"
++  - id: QS-2
++    title: "Stripe Checkout + Webhook + Purchase"
++    state: "next"
++  - id: QS-3
++    title: "E-Mail Versand (Lizenz/Download)"
++    state: "next"
++  - id: QS-4
++    title: "Admin-UI"
++    state: "next"
++  - id: QS-5
++    title: "Persistenz EF Core + SQLite"
++    state: "next"
++  - id: QS-6
++    title: "Deploy + CI"
++    state: "next"
+diff --git a/PATCHLOG.md b/PATCHLOG.md
+new file mode 100644
+--- /dev/null
++++ b/PATCHLOG.md
+@@ -0,0 +1,17 @@
++# PATCHLOG
++
++## 0001 - Bootstrap QuickSeal
++date: 2025-11-02
++summary:
++  - Minimal API (.NET 8), Healthcheck
++  - Produkt-CRUD (Datei-Persistenz)
++  - Dev-Checkout-Stub
++  - Landing (statisch)
++  - SOT.yaml + README + gitignore + launchSettings
++next:
++  - Stripe Checkout (echter Flow) + Webhook + Purchase persistieren
++  - Lizenzschlüssel generieren und E-Mail Versand
+diff --git a/apply_patch.ps1 b/apply_patch.ps1
+new file mode 100644
+--- /dev/null
++++ b/apply_patch.ps1
+@@ -0,0 +1,22 @@
++param(
++  [string]$PatchPath = "patches/0001-bootstrap-quickseal.diff"
++)
++
++Write-Host "Applying patch: $PatchPath"
++git apply --whitespace=nowarn $PatchPath
++if ($LASTEXITCODE -ne 0) {
++  Write-Error "Patch konnte nicht angewendet werden. Versuche:"
++  Write-Host "  git reset --hard"
++  Write-Host "  git clean -fd"
++  Write-Host "  git apply --reject $PatchPath"
++  exit 1
++}
++Write-Host "OK."
+diff --git a/src/QuickSeal/QuickSeal.csproj b/src/QuickSeal/QuickSeal.csproj
+new file mode 100644
+--- /dev/null
++++ b/src/QuickSeal/QuickSeal.csproj
+@@ -0,0 +1,14 @@
++<Project Sdk="Microsoft.NET.Sdk.Web">
++  <PropertyGroup>
++    <TargetFramework>net8.0</TargetFramework>
++    <Nullable>enable</Nullable>
++    <ImplicitUsings>enable</ImplicitUsings>
++    <InvariantGlobalization>true</InvariantGlobalization>
++  </PropertyGroup>
++  <ItemGroup>
++    <Content Include="wwwroot\**\*">
++      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
++    </Content>
++  </ItemGroup>
++</Project>
+diff --git a/src/QuickSeal/Program.cs b/src/QuickSeal/Program.cs
+new file mode 100644
+--- /dev/null
++++ b/src/QuickSeal/Program.cs
+@@ -0,0 +1,199 @@
++using System.Text.Json;
++using QuickSeal.Store;
++using QuickSeal.Models;
++
++var builder = WebApplication.CreateBuilder(args);
++
++// Config & Services
++builder.Configuration.AddJsonFile("appsettings.json", optional: true, reloadOnChange: true);
++builder.Services.AddSingleton<FileStore>();
++
++var app = builder.Build();
++
++// Health
++app.MapGet("/healthz", () => Results.Ok(new { status = "ok", time = DateTime.UtcNow }));
++
++// Products
++app.MapGet("/api/products", async (FileStore store) =>
++{
++    var list = await store.GetProductsAsync();
++    return Results.Ok(list.OrderByDescending(p => p.CreatedAtUtc));
++});
++
++app.MapPost("/api/products", async (FileStore store, ProductInput input) =>
++{
++    if (string.IsNullOrWhiteSpace(input.Name) || input.PriceCents <= 0 || string.IsNullOrWhiteSpace(input.DownloadUrl))
++        return Results.BadRequest(new { error = "name, priceCents (>0) und downloadUrl sind erforderlich." });
++
++    var product = new Product
++    {
++        Id = Guid.NewGuid(),
++        Name = input.Name.Trim(),
++        PriceCents = input.PriceCents,
++        DownloadUrl = input.DownloadUrl.Trim(),
++        CreatedAtUtc = DateTime.UtcNow
++    };
++    await store.AddProductAsync(product);
++    return Results.Created($"/api/products/{product.Id}", product);
++});
++
++// Dev Checkout (Stub) – Stripe kommt in Patch #0002
++app.MapPost("/api/checkout/{id:guid}", async (FileStore store, Guid id, IConfiguration cfg) =>
++{
++    var product = await store.FindProductAsync(id);
++    if (product is null) return Results.NotFound();
++
++    // Falls STRIPE Keys gesetzt wären, würden wir hier in #0002 echten Checkout erzeugen.
++    var url = $"dev-checkout://product/{product.Id}?amount={product.PriceCents}&name={Uri.EscapeDataString(product.Name)}";
++    return Results.Ok(new { checkoutUrl = url });
++});
++
++// Static files (landing)
++app.UseDefaultFiles();
++app.UseStaticFiles();
++
++app.Run();
++
++// DTOs
++public record ProductInput(string Name, long PriceCents, string DownloadUrl);
+diff --git a/src/QuickSeal/Models/Product.cs b/src/QuickSeal/Models/Product.cs
+new file mode 100644
+--- /dev/null
++++ b/src/QuickSeal/Models/Product.cs
+@@ -0,0 +1,17 @@
++namespace QuickSeal.Models;
++
++public class Product
++{
++    public Guid Id { get; set; }
++    public string Name { get; set; } = "";
++    public long PriceCents { get; set; }
++    public string DownloadUrl { get; set; } = "";
++    public DateTime CreatedAtUtc { get; set; }
++}
+diff --git a/src/QuickSeal/Models/Purchase.cs b/src/QuickSeal/Models/Purchase.cs
+new file mode 100644
+--- /dev/null
++++ b/src/QuickSeal/Models/Purchase.cs
+@@ -0,0 +1,21 @@
++namespace QuickSeal.Models;
++
++public class Purchase
++{
++    public Guid Id { get; set; }
++    public Guid ProductId { get; set; }
++    public string Email { get; set; } = "";
++    public long AmountCents { get; set; }
++    public string LicenseKey { get; set; } = "";
++    public DateTime CreatedAtUtc { get; set; }
++}
+diff --git a/src/QuickSeal/Store/FileStore.cs b/src/QuickSeal/Store/FileStore.cs
+new file mode 100644
+--- /dev/null
++++ b/src/QuickSeal/Store/FileStore.cs
+@@ -0,0 +1,122 @@
++using System.Text.Json;
++using QuickSeal.Models;
++
++namespace QuickSeal.Store;
++
++public class FileStore
++{
++    private readonly string _filePath;
++    private readonly SemaphoreSlim _gate = new(1, 1);
++    private static readonly JsonSerializerOptions _json = new()
++    {
++        WriteIndented = true,
++        PropertyNamingPolicy = JsonNamingPolicy.CamelCase
++    };
++
++    public FileStore(IHostEnvironment env)
++    {
++        _filePath = Path.Combine(env.ContentRootPath, "quickseal-data.json");
++        if (!File.Exists(_filePath))
++        {
++            var seed = new AppState
++            {
++                Products = new List<Product>(),
++                Purchases = new List<Purchase>()
++            };
++            File.WriteAllText(_filePath, JsonSerializer.Serialize(seed, _json));
++        }
++    }
++
++    public async Task<IReadOnlyList<Product>> GetProductsAsync()
++    {
++        var state = await LoadAsync();
++        return state.Products;
++    }
++
++    public async Task<Product?> FindProductAsync(Guid id)
++    {
++        var state = await LoadAsync();
++        return state.Products.FirstOrDefault(p => p.Id == id);
++    }
++
++    public async Task AddProductAsync(Product product)
++    {
++        await _gate.WaitAsync();
++        try
++        {
++            var state = await LoadAsync();
++            state.Products.Add(product);
++            await SaveAsync(state);
++        }
++        finally { _gate.Release(); }
++    }
++
++    public async Task AddPurchaseAsync(Purchase purchase)
++    {
++        await _gate.WaitAsync();
++        try
++        {
++            var state = await LoadAsync();
++            state.Purchases.Add(purchase);
++            await SaveAsync(state);
++        }
++        finally { _gate.Release(); }
++    }
++
++    private async Task<AppState> LoadAsync()
++    {
++        using var fs = File.OpenRead(_filePath);
++        var state = await JsonSerializer.DeserializeAsync<AppState>(fs, _json);
++        return state ?? new AppState { Products = new(), Purchases = new() };
++    }
++
++    private async Task SaveAsync(AppState state)
++    {
++        using var fs = File.Create(_filePath);
++        await JsonSerializer.SerializeAsync(fs, state, _json);
++    }
++
++    private class AppState
++    {
++        public List<Product> Products { get; set; } = new();
++        public List<Purchase> Purchases { get; set; } = new();
++    }
++}
+diff --git a/src/QuickSeal/appsettings.json b/src/QuickSeal/appsettings.json
+new file mode 100644
+--- /dev/null
++++ b/src/QuickSeal/appsettings.json
+@@ -0,0 +1,10 @@
++{
++  "Stripe": {
++    "PublicKey": "",
++    "SecretKey": "",
++    "WebhookSecret": ""
++  },
++  "Logging": {
++    "LogLevel": { "Default": "Information" }
++  }
++}
+diff --git a/src/QuickSeal/Properties/launchSettings.json b/src/QuickSeal/Properties/launchSettings.json
+new file mode 100644
+--- /dev/null
++++ b/src/QuickSeal/Properties/launchSettings.json
+@@ -0,0 +1,27 @@
++{
++  "$schema": "http://json.schemastore.org/launchsettings.json",
++  "profiles": {
++    "QuickSeal": {
++      "commandName": "Project",
++      "dotnetRunMessages": true,
++      "launchBrowser": true,
++      "applicationUrl": "http://localhost:5117",
++      "environmentVariables": {
++        "ASPNETCORE_ENVIRONMENT": "Development"
++      }
++    }
++  }
++}
+diff --git a/src/QuickSeal/wwwroot/index.html b/src/QuickSeal/wwwroot/index.html
+new file mode 100644
+--- /dev/null
++++ b/src/QuickSeal/wwwroot/index.html
+@@ -0,0 +1,129 @@
++<!doctype html>
++<html lang="de">
++<head>
++  <meta charset="utf-8"/>
++  <meta name="viewport" content="width=device-width, initial-scale=1"/>
++  <title>QuickSeal</title>
++  <style>
++    body{font-family:system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,Helvetica,Arial,sans-serif;line-height:1.4;margin:2rem;max-width:900px}
++    header{display:flex;justify-content:space-between;align-items:center;margin-bottom:1.5rem}
++    h1{font-size:1.5rem;margin:0}
++    .card{border:1px solid #ddd;border-radius:12px;padding:1rem;margin-bottom:1rem}
++    label{display:block;font-weight:600;margin-top:.5rem}
++    input{width:100%;padding:.5rem;margin-top:.25rem}
++    button{padding:.6rem 1rem;border:1px solid #222;border-radius:8px;background:#fff;cursor:pointer}
++    table{width:100%;border-collapse:collapse;margin-top:1rem}
++    th,td{padding:.5rem;border-bottom:1px solid #eee;text-align:left}
++    small{color:#666}
++  </style>
++</head>
++<body>
++  <header>
++    <h1>QuickSeal</h1>
++    <small>MVP – Patch #0001</small>
++  </header>
++
++  <section class="card">
++    <h2>Neues Produkt</h2>
++    <form id="createForm">
++      <label>Name</label>
++      <input id="name" required placeholder="Mein E‑Book"/>
++      <label>Preis (Cent)</label>
++      <input id="price" type="number" min="1" step="1" required placeholder="1200"/>
++      <label>Download‑URL (wird später abgesichert)</label>
++      <input id="downloadUrl" required placeholder="https://example.com/file.pdf"/>
++      <div style="margin-top:.75rem">
++        <button type="submit">Anlegen</button>
++      </div>
++    </form>
++  </section>
++
++  <section class="card">
++    <h2>Produkte</h2>
++    <div id="products"></div>
++  </section>
++
++  <script>
++    async function listProducts(){
++      const r = await fetch('/api/products');
++      const data = await r.json();
++      const el = document.getElementById('products');
++      if(!data.length){ el.innerHTML = '<small>Noch keine Produkte.</small>'; return; }
++      el.innerHTML = `
++        <table>
++          <thead><tr><th>Name</th><th>Preis</th><th>Aktion</th></tr></thead>
++          <tbody>
++            ${data.map(p => `
++              <tr>
++                <td>${p.name}</td>
++                <td>${(p.priceCents/100).toFixed(2)} €</td>
++                <td><button onclick="devCheckout('${p.id}')">Checkout (Dev)</button></td>
++              </tr>`).join('')}
++          </tbody>
++        </table>
++      `;
++    }
++    async function devCheckout(id){
++      const r = await fetch('/api/checkout/'+id, { method:'POST' });
++      const data = await r.json();
++      alert('Dev‑Checkout URL:\\n'+data.checkoutUrl);
++    }
++    document.getElementById('createForm').addEventListener('submit', async (e) => {
++      e.preventDefault();
++      const body = {
++        name: document.getElementById('name').value,
++        priceCents: parseInt(document.getElementById('price').value, 10),
++        downloadUrl: document.getElementById('downloadUrl').value
++      };
++      const r = await fetch('/api/products', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
++      if(r.ok){ e.target.reset(); await listProducts(); } else { alert('Fehler beim Anlegen.'); }
++    });
++    listProducts();
++  </script>
++</body>
++</html>
